@@ -1,0 +1,51 @@
+# t3-notify
+
+> On Omarchy Linux, `t3-notify` pauses T3 Code mobile push notifications and Live Activity updates from this computer while you work. In automatic mode, publishing resumes when you lock Hyprland or leave the keyboard and mouse idle for three minutes.
+
+An approval request that arrives while publishing is off may never reach your phone. Lock your screen before walking away to skip the three-minute delay.
+
+Repository: https://github.com/fbal98/t3-notify
+License: MIT
+Official T3 mobile notifications docs: https://t3.codes/docs/mobile-notifications
+
+## Commands
+
+- Install: `sh install.sh` (first install requires T3 mobile publishing to already be enabled in T3 Code)
+- Uninstall: `sh uninstall.sh` (removes service and installed files; keeps `~/.config/t3-notify/mode`)
+- Build Wayland idle helper: `sh build.sh`
+- Run tests: `python3 -m unittest discover`
+- Check status: `t3-notify status` (or `t3-notify`)
+- Set manual modes: `t3-notify auto`, `t3-notify always-on`, `t3-notify always-off`
+
+## Modes and runtime behavior
+
+- `auto` (default): publishing off when active and unlocked; publishing on when idle for 3 minutes (`180000` ms) or screen locked.
+- `always-on`: publishing stays on regardless of local activity or lock state.
+- `always-off`: publishing stays off even when idle, locked, or after the service stops.
+- Mode file: `~/.config/t3-notify/mode` (written atomically; picked up in about a second).
+- T3 CLI: `~/.t3/bin/t3 connect publish`, `publish --disable`, and `status --json` (8s timeout, resynced every 120s, 10s retry on failure).
+- Lock check: `omarchy-hyprland-session-locked` (2s timeout; exit `1` means unlocked, any other exit code or error counts as locked).
+- Wayland idle helper: `idle` (from `idle.c`) binds `wl_seat` and `ext_idle_notifier_v1` (prefers v2 input idle, falls back to v1). Prints `active` or `idle` to stdout. Exit codes: `1` display connect error, `2` missing protocol/seat, `3` dispatch disconnected.
+- Systemd user service: `t3-notify.service` runs `~/.local/lib/t3-notify/t3-notify --watch` under `graphical-session.target` with `Restart=always` (`RestartSec=5`) and `ExecStopPost` running `t3-notify --restore` to re-enable publishing unless mode is `always-off`.
+
+## Troubleshooting
+
+- First install rejected: enable T3 Connect and "Publish agent activity" first (`https://t3.codes/docs/mobile-notifications`) so `~/.t3/bin/t3 connect status --json` returns `"publishAgentActivity": true`.
+- Notifications still arrive while active: verify `t3-notify status` shows mode `auto` and service `active`, and confirm `omarchy-hyprland-session-locked; echo $?` outputs `1` while unlocked.
+- Missed approvals or no mobile notifications/Live Activities when away: confirm `t3-notify status` is not `always-off`, verify `"publishAgentActivity": true`, and check T3 Connect and mobile app settings.
+- Sensor disconnects: run `~/.local/lib/t3-notify/idle 5000` in your Wayland session to inspect exit codes (`1` Wayland display, `2` compositor missing `ext_idle_notifier_v1`, `3` compositor closed connection).
+- Service logs: `journalctl --user -u t3-notify.service -n 50`.
+
+## Files
+
+- [README.md](https://raw.githubusercontent.com/fbal98/t3-notify/main/README.md): Overview, requirements, installation, manual modes, build/test commands, and troubleshooting.
+- [AGENTS.md](https://raw.githubusercontent.com/fbal98/t3-notify/main/AGENTS.md): Repository map, commands, fail-safe invariants, and debugging guide for coding agents.
+- [t3-notify](https://raw.githubusercontent.com/fbal98/t3-notify/main/t3-notify): Python 3 CLI and daemon that watches idle/lock state and calls `t3 connect publish`.
+- [idle.c](https://raw.githubusercontent.com/fbal98/t3-notify/main/idle.c): Wayland `ext_idle_notifier_v1` C helper.
+- [t3-notify.service](https://raw.githubusercontent.com/fbal98/t3-notify/main/t3-notify.service): Systemd user service definition with `ExecStopPost` restore.
+- [build.sh](https://raw.githubusercontent.com/fbal98/t3-notify/main/build.sh): Generates Wayland protocol headers/source and compiles `idle`.
+- [LICENSE](https://raw.githubusercontent.com/fbal98/t3-notify/main/LICENSE): MIT License.
+
+## Optional
+
+- [T3 Code mobile notifications docs](https://t3.codes/docs/mobile-notifications): Official setup for T3 Connect, push notifications, iOS Live Activities, and Android ongoing notifications.
