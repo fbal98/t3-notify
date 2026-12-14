@@ -1,0 +1,16 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    steps:
+      - run: pacman -Syu --noconfirm --needed git gcc wayland wayland-protocols python jq
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh build.sh
+      - run: python3 -m unittest discover
+      - run: sh test_install.sh

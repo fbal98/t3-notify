@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+import json, os, select, subprocess as sp, sys, time
+from pathlib import Path
+
+home = Path.home()
+root = Path(__file__).resolve().parent
+setting = home / ".config/t3-notify/mode"
+cli = [home / ".t3/bin/t3", "connect"]
+modes = ("auto", "always-on", "always-off")
+
+def mode():
+    return setting.read_text().strip() if setting.exists() else "auto"
+
+def publish(enabled):
+    sp.run(cli + ["publish"] + ([] if enabled else ["--disable"]), check=True, timeout=8)
+
+def current():
+    return json.loads(sp.check_output(cli + ["status", "--json"], timeout=8))["publishAgentActivity"]
+
+def locked():
+    try:
+        return sp.run(["omarchy-hyprland-session-locked"], timeout=2).returncode != 1
+    except (OSError, sp.TimeoutExpired):
+        return True
+
+def desired(policy, idle):
+    if policy == "always-off":
+        return False
+    return policy != "auto" or idle or locked()
+
+def watch():
+    sensor = sp.Popen([root / "idle"], stdout=sp.PIPE, bufsize=0)
+    idle = True
+    applied = None
+    retry = check = 0
+    previous = None
+    while True:
+        if select.select([sensor.stdout], [], [], 1)[0]:
+            event = sensor.stdout.readline()
+            if event not in (b"idle\n", b"active\n"):
+                raise RuntimeError("Wayland idle sensor disconnected")
+            idle = event == b"idle\n"
+        now = time.monotonic()
+        target = desired(mode(), idle)
+        if target != previous:
+            retry = 0
+            previous = target
+        if now < retry:
+            continue
+        try:
+            if now >= check:
+                check = now + 120
+                applied = current()
+            if applied != target:
+                publish(target)
+                applied = target
+        except (OSError, sp.SubprocessError, ValueError, KeyError) as exc:
+            print("T3 unavailable, retrying in 10 seconds", exc, flush=True)
+            applied = None
+            retry = now + 10
+
+def main(action):
+    if action == "--watch":
+        watch()
+    elif action == "--restore":
+        publish(mode() != "always-off")
+    elif action in modes:
+        setting.parent.mkdir(exist_ok=True, parents=True)
+        temp = setting.with_name(f"mode.{os.getpid()}")
+        temp.write_text(action + "\n")
+        temp.replace(setting)
+        sp.run(["systemctl", "--user", "start", "t3-notify.service"], check=True)
+        print("Mode set to", action)
+    elif action == "status":
+        print("Mode:", mode())
+        print("Service:", sp.getoutput("systemctl --user is-active t3-notify.service"))
+        print("Publishing:", "enabled" if current() else "disabled")
+    else:
+        sys.exit("Usage: t3-notify [status|auto|always-on|always-off]")
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv)>1 else "status")

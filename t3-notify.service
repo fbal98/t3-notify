@@ -1,0 +1,15 @@
+[Unit]
+Description=Manage T3 mobile publishing from local Wayland activity
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/lib/t3-notify/t3-notify --watch
+ExecStopPost=%h/.local/lib/t3-notify/t3-notify --restore
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=graphical-session.target
