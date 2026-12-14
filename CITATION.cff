@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Please cite t3-notify if you use it in your research."
+title: t3-notify
+type: software
+authors:
+  - name: Firas
+    website: https://github.com/fbal98
+repository-code: https://github.com/fbal98/t3-notify
+license: MIT
+keywords:
+  - T3 Code
+  - Omarchy
+  - Hyprland
+  - Wayland
+  - mobile notifications
+  - idle detection
